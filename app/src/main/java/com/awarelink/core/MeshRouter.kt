@@ -138,14 +138,15 @@ class MeshRouter(
     }
 
     private fun forward(envelope: MeshEnvelope, incomingPeer: String?): Boolean {
-        if (envelope.ttl <= 1) return false
+        if (envelope.ttl <= 0 || (incomingPeer != null && envelope.ttl <= 1)) return false
         val nextPath = if (envelope.path.lastOrNull() == localId) {
             envelope.path
         } else {
             if (envelope.path.size >= MeshCodec.MAX_PATH_NODES) return false
             envelope.path + localId
         }
-        val nextEnvelope = envelope.copy(ttl = envelope.ttl - 1, path = nextPath)
+        val nextTtl = if (incomingPeer == null) envelope.ttl else envelope.ttl - 1
+        val nextEnvelope = envelope.copy(ttl = nextTtl, path = nextPath)
         val encoded = MeshCodec.encode(nextEnvelope)
         val destination = envelope.destinationId
         var attemptedNextHop: String? = null
