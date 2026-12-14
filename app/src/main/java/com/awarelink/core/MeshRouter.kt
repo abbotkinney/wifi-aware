@@ -6,7 +6,7 @@ import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Multi-hop forwarding over authenticated direct Wi-Fi Aware links.
- * The transport callback must send one already-framed payload to one direct peer.
+ * Unknown destinations use bounded flooding; known destinations use the route table.
  */
 class MeshRouter(
     private val localId: String,
@@ -42,6 +42,11 @@ class MeshRouter(
     fun sendText(destinationId: String?, text: String): Boolean {
         val payload = text.toByteArray(StandardCharsets.UTF_8)
         if (payload.isEmpty() || payload.size > MeshCodec.MAX_PAYLOAD_BYTES) return false
+        if (destinationId != null && !validId(destinationId)) return false
+        if (destinationId == localId) {
+            onText(localId, text)
+            return true
+        }
         val envelope = MeshEnvelope(
             kind = MeshKind.TEXT,
             messageId = MeshCodec.newMessageId(),
@@ -90,19 +95,17 @@ class MeshRouter(
 
     @Synchronized
     fun heartbeat() {
-        val envelopeFactory = { peerId: String ->
-            MeshEnvelope(
+        registry.directPeerIds().forEach { peer ->
+            val envelope = MeshEnvelope(
                 kind = MeshKind.HEARTBEAT,
                 messageId = MeshCodec.newMessageId(),
                 originId = localId,
-                destinationId = peerId,
+                destinationId = peer,
                 ttl = 1,
                 path = listOf(localId),
                 payload = byteArrayOf()
             )
-        }
-        registry.directPeerIds().forEach { peer ->
-            transport(peer, MeshCodec.encode(envelopeFactory(peer)))
+            transport(peer, MeshCodec.encode(envelope))
         }
         if (routes.expire()) advertiseRoutes()
         registry.expire()
@@ -128,23 +131,26 @@ class MeshRouter(
     }
 
     private fun forward(envelope: MeshEnvelope, incomingPeer: String?): Boolean {
-        if (envelope.ttl <= 1 || envelope.path.size >= MeshCodec.MAX_PATH_NODES) return false
-        val nextEnvelope = envelope.copy(
-            ttl = envelope.ttl - 1,
-            path = envelope.path + localId
-        )
+        if (envelope.ttl <= 1) return false
+        val nextPath = if (envelope.path.lastOrNull() == localId) {
+            envelope.path
+        } else {
+            if (envelope.path.size >= MeshCodec.MAX_PATH_NODES) return false
+            envelope.path + localId
+        }
+        val nextEnvelope = envelope.copy(ttl = envelope.ttl - 1, path = nextPath)
         val encoded = MeshCodec.encode(nextEnvelope)
         val destination = envelope.destinationId
         if (destination != null) {
             val nextHop = routes.nextHop(destination)
-            if (nextHop != null && nextHop != incomingPeer && nextHop !in envelope.path) {
+            if (nextHop != null && nextHop != incomingPeer && nextHop !in nextPath) {
                 if (transport(nextHop, encoded)) return true
             }
             // Unknown or temporarily unusable route: bounded flooding fallback.
         }
         var sent = false
         registry.directPeerIds().asSequence()
-            .filter { it != incomingPeer && it !in envelope.path }
+            .filter { it != incomingPeer && it !in nextPath }
             .forEach { peer -> if (transport(peer, encoded)) sent = true }
         return sent
     }
@@ -168,4 +174,6 @@ class MeshRouter(
             if (iterator.next().value < cutoff) iterator.remove() else break
         }
     }
+
+    private fun validId(value: String): Boolean = value.matches(Regex("[0-9a-f]{32}"))
 }
