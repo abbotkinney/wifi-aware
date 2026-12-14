@@ -148,8 +148,7 @@ class AwareEngine(private val context: Context, private val emit: (String) -> Un
             ) {
                 val remoteId = serviceSpecificInfo.toString(Charsets.US_ASCII)
                 if (!validPeerId(remoteId) || remoteId == localId) return
-                if (!registry.discovered(remoteId, setOf("aware-v1"))) return
-                discovered[remoteId] = PeerRecord(remoteId, peerHandle, session)
+                if (!rememberDiscovered(PeerRecord(remoteId, peerHandle, session))) return
                 log("Discovered peer " + remoteId.take(8))
                 if (localId < remoteId) {
                     session.sendMessage(peerHandle, 1, Protocol.frame(Protocol.HELLO, localId.toByteArray()))
@@ -178,8 +177,7 @@ class AwareEngine(private val context: Context, private val emit: (String) -> Un
                 val remoteId = frame.payload.toString(Charsets.US_ASCII)
                 if (!validPeerId(remoteId) || remoteId >= localId) return
                 val peer = PeerRecord(remoteId, handle, session)
-                if (!registry.discovered(remoteId, setOf("aware-v1"))) return
-                discovered[remoteId] = peer
+                if (!rememberDiscovered(peer)) return
                 if (listenersStarted.add(remoteId)) {
                     log("Listener role selected for " + remoteId.take(8))
                     startListener(peer)
@@ -195,6 +193,14 @@ class AwareEngine(private val context: Context, private val emit: (String) -> Un
             }
             Protocol.REJECT -> log("Peer rejected link negotiation")
         }
+    }
+
+    private fun rememberDiscovered(peer: PeerRecord): Boolean {
+        if (!registry.discovered(peer.id, setOf("aware-v1"))) return false
+        val knownIds = registry.snapshot().mapTo(HashSet()) { it.id }
+        discovered.keys.removeIf { it !in knownIds }
+        discovered[peer.id] = peer
+        return true
     }
 
     private fun startListener(peer: PeerRecord) {
