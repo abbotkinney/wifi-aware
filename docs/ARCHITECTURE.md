@@ -21,7 +21,7 @@ The term *stateless* applies only to individual wire envelopes: each message car
 - Discovery-control frames: AWL1 magic, version, type, 16-bit payload length, payload; maximum 224 bytes.
 - Mesh frames: AWM1 magic, version, kind, message ID, origin, optional destination, TTL, path vector and payload.
 - Maximum mesh frame: 60 KiB; maximum application payload: 48 KiB.
-- Maximum path vector: 16 nodes; default message TTL: 8 hops; route-table maximum advertised routes: 256.
+- Maximum path vector: 16 nodes; default message TTL: 8 hops; route-table maximum advertised routes: 128.
 
 ## Mesh semantics
 
