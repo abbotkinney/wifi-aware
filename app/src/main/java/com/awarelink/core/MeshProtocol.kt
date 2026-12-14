@@ -8,7 +8,6 @@ import java.util.UUID
 
 enum class MeshKind(val wire: Int) {
     TEXT(1), ROUTE_ADVERTISEMENT(2), HEARTBEAT(3);
-
     companion object {
         fun fromWire(value: Int): MeshKind? = values().firstOrNull { it.wire == value }
     }
@@ -43,8 +42,8 @@ object MeshCodec {
         require(envelope.ttl in 0..MAX_PATH_NODES)
         require(envelope.path.size in 1..MAX_PATH_NODES)
         require(envelope.path.all(::validId))
+        require(envelope.path.distinct().size == envelope.path.size)
         require(envelope.payload.size <= MAX_PAYLOAD_BYTES)
-
         val bytes = ByteArrayOutputStream()
         DataOutputStream(bytes).use { out ->
             out.writeInt(MAGIC)
@@ -63,30 +62,32 @@ object MeshCodec {
         return bytes.toByteArray().also { require(it.size <= MAX_FRAME_BYTES) }
     }
 
-    fun decode(bytes: ByteArray): MeshEnvelope? = try {
-        if (bytes.isEmpty() || bytes.size > MAX_FRAME_BYTES) return null
-        DataInputStream(ByteArrayInputStream(bytes)).use { input ->
-            if (input.readInt() != MAGIC || input.readUnsignedByte() != VERSION) return null
-            val kind = MeshKind.fromWire(input.readUnsignedByte()) ?: return null
-            val messageId = input.readUTF()
-            val origin = input.readUTF()
-            if (!validId(origin) || messageId.length !in 1..64) return null
-            val destination = if (input.readBoolean()) input.readUTF() else null
-            if (destination != null && !validId(destination)) return null
-            val ttl = input.readUnsignedByte()
-            val pathCount = input.readUnsignedByte()
-            if (ttl > MAX_PATH_NODES || pathCount !in 1..MAX_PATH_NODES) return null
-            val path = List(pathCount) { input.readUTF() }
-            if (path.any { !validId(it) }) return null
-            val length = input.readInt()
-            if (length !in 0..MAX_PAYLOAD_BYTES || length > input.available()) return null
-            val payload = ByteArray(length)
-            input.readFully(payload)
-            if (input.available() != 0) return null
-            MeshEnvelope(kind, messageId, origin, destination, ttl, path, payload)
+    fun decode(bytes: ByteArray): MeshEnvelope? {
+        return try {
+            if (bytes.isEmpty() || bytes.size > MAX_FRAME_BYTES) return null
+            DataInputStream(ByteArrayInputStream(bytes)).use { input ->
+                if (input.readInt() != MAGIC || input.readUnsignedByte() != VERSION) return null
+                val kind = MeshKind.fromWire(input.readUnsignedByte()) ?: return null
+                val messageId = input.readUTF()
+                val origin = input.readUTF()
+                if (!validId(origin) || messageId.length !in 1..64) return null
+                val destination = if (input.readBoolean()) input.readUTF() else null
+                if (destination != null && !validId(destination)) return null
+                val ttl = input.readUnsignedByte()
+                val pathCount = input.readUnsignedByte()
+                if (ttl > MAX_PATH_NODES || pathCount !in 1..MAX_PATH_NODES) return null
+                val path = List(pathCount) { input.readUTF() }
+                if (path.any { !validId(it) } || path.distinct().size != path.size) return null
+                val length = input.readInt()
+                if (length !in 0..MAX_PAYLOAD_BYTES || length > input.available()) return null
+                val payload = ByteArray(length)
+                input.readFully(payload)
+                if (input.available() != 0) return null
+                MeshEnvelope(kind, messageId, origin, destination, ttl, path, payload)
+            }
+        } catch (_: Exception) {
+            null
         }
-    } catch (_: Exception) {
-        null
     }
 
     fun encodeRoutes(advertisement: RouteAdvertisement): ByteArray {
@@ -100,6 +101,7 @@ object MeshCodec {
                 require(validId(route.destinationId))
                 require(route.path.size in 1..MAX_PATH_NODES)
                 require(route.path.all(::validId))
+                require(route.path.distinct().size == route.path.size)
                 out.writeUTF(route.destinationId)
                 out.writeByte(route.path.size)
                 route.path.forEach(out::writeUTF)
@@ -108,29 +110,30 @@ object MeshCodec {
         return bytes.toByteArray().also { require(it.size <= MAX_PAYLOAD_BYTES) }
     }
 
-    fun decodeRoutes(bytes: ByteArray): RouteAdvertisement? = try {
-        if (bytes.size > MAX_PAYLOAD_BYTES) return null
-        DataInputStream(ByteArrayInputStream(bytes)).use { input ->
-            val sequence = input.readLong()
-            val count = input.readUnsignedShort()
-            if (sequence < 0 || count > MAX_ROUTES) return null
-            val routes = ArrayList<AdvertisedRoute>(count)
-            repeat(count) {
-                val destination = input.readUTF()
-                val pathCount = input.readUnsignedByte()
-                if (!validId(destination) || pathCount !in 1..MAX_PATH_NODES) return null
-                val path = List(pathCount) { input.readUTF() }
-                if (path.any { !validId(it) }) return null
-                routes += AdvertisedRoute(destination, path)
+    fun decodeRoutes(bytes: ByteArray): RouteAdvertisement? {
+        return try {
+            if (bytes.size > MAX_PAYLOAD_BYTES) return null
+            DataInputStream(ByteArrayInputStream(bytes)).use { input ->
+                val sequence = input.readLong()
+                val count = input.readUnsignedShort()
+                if (sequence < 0 || count > MAX_ROUTES) return null
+                val routes = ArrayList<AdvertisedRoute>(count)
+                repeat(count) {
+                    val destination = input.readUTF()
+                    val pathCount = input.readUnsignedByte()
+                    if (!validId(destination) || pathCount !in 1..MAX_PATH_NODES) return null
+                    val path = List(pathCount) { input.readUTF() }
+                    if (path.any { !validId(it) } || path.distinct().size != path.size) return null
+                    routes += AdvertisedRoute(destination, path)
+                }
+                if (input.available() != 0) return null
+                RouteAdvertisement(sequence, routes)
             }
-            if (input.available() != 0) return null
-            RouteAdvertisement(sequence, routes)
+        } catch (_: Exception) {
+            null
         }
-    } catch (_: Exception) {
-        null
     }
 
     fun newMessageId(): String = UUID.randomUUID().toString()
-
     private fun validId(value: String): Boolean = value.matches(Regex("[0-9a-f]{32}"))
 }
