@@ -1,9 +1,6 @@
 package com.awarelink.core
 
-/**
- * Bounded, in-memory view of peers. Identity is stable across app launches; reachability,
- * authentication and last-seen data are deliberately ephemeral.
- */
+/** Bounded in-memory peer view. Stable identity is separate from volatile reachability. */
 class PeerRegistry(
     private val localId: String,
     private val capacity: Int = 256,
@@ -21,31 +18,33 @@ class PeerRegistry(
     private val peers = LinkedHashMap<String, Peer>()
 
     @Synchronized
-    fun discovered(id: String, capabilities: Set<String> = emptySet()) {
-        if (!valid(id) || id == localId) return
+    fun discovered(id: String, capabilities: Set<String> = emptySet()): Boolean {
+        if (!valid(id) || id == localId) return false
         val old = peers[id]
+        if (old == null && peers.size >= capacity && !evictOldestUnauthenticated()) return false
         peers[id] = Peer(
-            id = id,
+            id,
             discovered = true,
             authenticated = old?.authenticated ?: false,
             lastSeenMs = clock(),
             capabilities = old?.capabilities.orEmpty() + capabilities
         )
-        trim()
+        return true
     }
 
     @Synchronized
-    fun authenticated(id: String, capabilities: Set<String> = emptySet()) {
-        if (!valid(id) || id == localId) return
+    fun authenticated(id: String, capabilities: Set<String> = emptySet()): Boolean {
+        if (!valid(id) || id == localId) return false
         val old = peers[id]
+        if (old == null && peers.size >= capacity && !evictOldestUnauthenticated()) return false
         peers[id] = Peer(
-            id = id,
+            id,
             discovered = old?.discovered ?: false,
             authenticated = true,
             lastSeenMs = clock(),
             capabilities = old?.capabilities.orEmpty() + capabilities
         )
-        trim()
+        return true
     }
 
     @Synchronized
@@ -83,13 +82,12 @@ class PeerRegistry(
         peers.clear()
     }
 
-    private fun trim() {
-        while (peers.size > capacity) {
-            val victim = peers.values
-                .filterNot { it.authenticated }
-                .minByOrNull { it.lastSeenMs }?.id ?: break
-            peers.remove(victim)
-        }
+    private fun evictOldestUnauthenticated(): Boolean {
+        val victim = peers.values
+            .filterNot { it.authenticated }
+            .minByOrNull { it.lastSeenMs }?.id ?: return false
+        peers.remove(victim)
+        return true
     }
 
     private fun valid(id: String): Boolean = id.matches(Regex("[0-9a-f]{32}"))
