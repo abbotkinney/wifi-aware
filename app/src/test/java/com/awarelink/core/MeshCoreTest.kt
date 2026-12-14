@@ -82,6 +82,14 @@ class MeshCoreTest {
         assertNull(table.nextHop(peerC))
     }
 
+    @Test fun peerRegistryNeverExceedsCapacityOrEvictsAuthenticatedPeer() {
+        val registry = PeerRegistry(local, capacity = 1)
+        assertTrue(registry.authenticated(peerA))
+        assertFalse(registry.authenticated(peerB))
+        assertEquals(listOf(peerA), registry.directPeerIds().toList())
+        assertEquals(1, registry.snapshot().size)
+    }
+
     @Test fun peerRegistryExpiresOnlyStaleUnauthenticatedEntries() {
         var now = 100L
         val registry = PeerRegistry(local, staleAfterMs = 50L, clock = { now })
