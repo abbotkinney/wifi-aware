@@ -420,6 +420,9 @@ class AwareEngine(private val context: Context, private val emit: (String) -> Un
         discovered.clear()
         listenersStarted.clear()
         dialersStarted.clear()
+        mesh.reset()
+        registry.clear()
+        routeTable.clear()
         setStatus("Stopped · radio resources released")
         log("Discovery stopped")
     }
