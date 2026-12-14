@@ -7,7 +7,7 @@ import java.io.DataOutputStream
 import java.util.UUID
 
 enum class MeshKind(val wire: Int) {
-    TEXT(1), ROUTE_ADVERTISEMENT(2), HEARTBEAT(3);
+    TEXT(1), ROUTE_ADVERTISEMENT(2), HEARTBEAT(3), HEARTBEAT_ACK(4);
     companion object {
         fun fromWire(value: Int): MeshKind? = values().firstOrNull { it.wire == value }
     }
