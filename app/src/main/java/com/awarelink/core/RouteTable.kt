@@ -30,15 +30,16 @@ class RouteTable(
     private val candidates = HashMap<String, MutableMap<String, Candidate>>()
     private val lastSequenceByPeer = HashMap<String, Long>()
     private val selected = HashMap<String, Route>()
+    private data class Fingerprint(val nextHop: String, val path: List<String>, val direct: Boolean)
 
     @Synchronized
     fun directUp(peerId: String): Boolean {
         if (!valid(peerId) || peerId == localId) return false
-        val before = selected.toMap()
+        val before = fingerprint()
         candidates.getOrPut(peerId) { HashMap() }[peerId] =
             Candidate(peerId, listOf(localId, peerId), peerId, true, clock())
         recompute()
-        return before != selected
+        return before != fingerprint()
     }
 
     @Synchronized
@@ -118,6 +119,10 @@ class RouteTable(
         candidates.clear()
         lastSequenceByPeer.clear()
         selected.clear()
+    }
+
+    private fun fingerprint(): Map<String, Fingerprint> = selected.mapValues { (_, route) ->
+        Fingerprint(route.nextHopId, route.path, route.direct)
     }
 
     private fun recompute() {
