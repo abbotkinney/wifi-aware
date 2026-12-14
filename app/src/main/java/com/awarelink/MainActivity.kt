@@ -89,7 +89,7 @@ class MainActivity : Activity() {
         }
         destination = EditText(this).apply {
             hint = "32-character peer ID, or leave blank"
-            singleLine = true
+            setSingleLine(true)
         }
         message = EditText(this).apply {
             hint = "Message"
