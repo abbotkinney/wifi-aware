@@ -41,7 +41,7 @@ object Protocol {
     fun peerId(seed: String): String = MessageDigest.getInstance("SHA-256")
         .digest(seed.toByteArray(Charsets.UTF_8))
         .take(16)
-        .joinToString("") { "%02x".format(it) }
+        .joinToString("") { "%02x".format(it.toInt() and 0xff) }
 
     fun deriveAwarePassphrase(secret: String, idA: String, idB: String): String {
         val ids = listOf(idA, idB).sorted().joinToString("|")
