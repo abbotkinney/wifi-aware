@@ -330,9 +330,13 @@ class AwareEngine(private val context: Context, private val emit: (String) -> Un
     }
 
     private fun activateLink(socket: Socket, peerId: String) {
+        if (!registry.authenticated(peerId, setOf("aware-v1", "mesh-v1"))) {
+            socket.close()
+            log("Peer registry capacity reached; rejected " + peerId.take(8))
+            return
+        }
         if (!connected.add(peerId)) { socket.close(); return }
         activeLinks[peerId] = PeerLink(socket)
-        registry.authenticated(peerId, setOf("aware-v1", "mesh-v1"))
         mesh.peerConnected(peerId)
         log("AUTHENTICATED DIRECT LINK: " + peerId.take(8))
         readLoop(socket, peerId)
