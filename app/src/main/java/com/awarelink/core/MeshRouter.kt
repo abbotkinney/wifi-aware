@@ -2,6 +2,7 @@ package com.awarelink.core
 
 import java.nio.charset.StandardCharsets
 import java.util.LinkedHashMap
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 
 /**
@@ -15,28 +16,33 @@ class MeshRouter(
     private val transport: (peerId: String, bytes: ByteArray) -> Boolean,
     private val onText: (originId: String, text: String) -> Unit,
     private val log: (String) -> Unit = {},
+    private val onPeerTimeout: (peerId: String) -> Unit = {},
     private val clock: () -> Long = { System.currentTimeMillis() }
 ) {
     private val seen = LinkedHashMap<String, Long>(512, 0.75f, true)
+    private val lastHeartbeatAck = ConcurrentHashMap<String, Long>()
     private val sequence = AtomicLong(0)
     private val maxSeen = 4096
     private val seenLifetimeMs = 180_000L
     private val defaultTtl = 8
+    private val heartbeatTimeoutMs = 40_000L
 
     @Synchronized
     fun peerConnected(peerId: String) {
         registry.authenticated(peerId, setOf("mesh-v1"))
         routes.directUp(peerId)
+        lastHeartbeatAck[peerId] = clock()
         advertiseRoutes()
-        log("Mesh link up: ${peerId.take(8)}")
+        log("Mesh link up: " + peerId.take(8))
     }
 
     @Synchronized
     fun peerDisconnected(peerId: String) {
         registry.disconnected(peerId)
         routes.directDown(peerId)
+        lastHeartbeatAck.remove(peerId)
         advertiseRoutes()
-        log("Mesh link down: ${peerId.take(8)}")
+        log("Mesh link down: " + peerId.take(8))
     }
 
     fun sendText(destinationId: String?, text: String): Boolean {
@@ -48,13 +54,8 @@ class MeshRouter(
             return true
         }
         val envelope = MeshEnvelope(
-            kind = MeshKind.TEXT,
-            messageId = MeshCodec.newMessageId(),
-            originId = localId,
-            destinationId = destinationId,
-            ttl = defaultTtl,
-            path = listOf(localId),
-            payload = payload
+            MeshKind.TEXT, MeshCodec.newMessageId(), localId, destinationId,
+            defaultTtl, listOf(localId), payload
         )
         remember(envelope.messageId)
         onText(localId, text)
@@ -63,7 +64,7 @@ class MeshRouter(
 
     fun receive(fromPeer: String, bytes: ByteArray) {
         val envelope = MeshCodec.decode(bytes) ?: run {
-            log("Dropped malformed mesh frame from ${fromPeer.take(8)}")
+            log("Dropped malformed mesh frame from " + fromPeer.take(8))
             return
         }
         if (envelope.path.lastOrNull() != fromPeer || localId in envelope.path) return
@@ -74,11 +75,12 @@ class MeshRouter(
             MeshKind.ROUTE_ADVERTISEMENT -> {
                 val advertisement = MeshCodec.decodeRoutes(envelope.payload) ?: return
                 if (routes.applyAdvertisement(fromPeer, advertisement.sequence, advertisement.routes)) {
-                    log("Route table updated via ${fromPeer.take(8)}")
+                    log("Route table updated via " + fromPeer.take(8))
                     advertiseRoutes()
                 }
             }
-            MeshKind.HEARTBEAT -> Unit
+            MeshKind.HEARTBEAT -> sendHeartbeatAck(fromPeer, envelope.messageId)
+            MeshKind.HEARTBEAT_ACK -> lastHeartbeatAck[fromPeer] = clock()
             MeshKind.TEXT -> {
                 val text = String(envelope.payload, StandardCharsets.UTF_8)
                 if (envelope.destinationId == null) {
@@ -95,15 +97,17 @@ class MeshRouter(
 
     @Synchronized
     fun heartbeat() {
+        val now = clock()
         registry.directPeerIds().forEach { peer ->
+            val lastAck = lastHeartbeatAck[peer] ?: now.also { lastHeartbeatAck[peer] = it }
+            if (now - lastAck > heartbeatTimeoutMs) {
+                log("Peer heartbeat timed out: " + peer.take(8))
+                onPeerTimeout(peer)
+                return@forEach
+            }
             val envelope = MeshEnvelope(
-                kind = MeshKind.HEARTBEAT,
-                messageId = MeshCodec.newMessageId(),
-                originId = localId,
-                destinationId = peer,
-                ttl = 1,
-                path = listOf(localId),
-                payload = byteArrayOf()
+                MeshKind.HEARTBEAT, MeshCodec.newMessageId(), localId, peer,
+                1, listOf(localId), byteArrayOf()
             )
             transport(peer, MeshCodec.encode(envelope))
         }
@@ -112,19 +116,22 @@ class MeshRouter(
         pruneSeen()
     }
 
+    private fun sendHeartbeatAck(peer: String, acknowledgedId: String) {
+        val envelope = MeshEnvelope(
+            MeshKind.HEARTBEAT_ACK, MeshCodec.newMessageId(), localId, peer,
+            1, listOf(localId), acknowledgedId.toByteArray(StandardCharsets.UTF_8)
+        )
+        transport(peer, MeshCodec.encode(envelope))
+    }
+
     @Synchronized
     private fun advertiseRoutes() {
         val next = sequence.incrementAndGet()
         registry.directPeerIds().forEach { peer ->
             val payload = MeshCodec.encodeRoutes(RouteAdvertisement(next, routes.exportFor(peer)))
             val envelope = MeshEnvelope(
-                kind = MeshKind.ROUTE_ADVERTISEMENT,
-                messageId = MeshCodec.newMessageId(),
-                originId = localId,
-                destinationId = peer,
-                ttl = 1,
-                path = listOf(localId),
-                payload = payload
+                MeshKind.ROUTE_ADVERTISEMENT, MeshCodec.newMessageId(), localId, peer,
+                1, listOf(localId), payload
             )
             transport(peer, MeshCodec.encode(envelope))
         }
