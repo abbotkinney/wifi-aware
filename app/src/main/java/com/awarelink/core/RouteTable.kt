@@ -44,7 +44,7 @@ class RouteTable(
 
     @Synchronized
     fun directDown(peerId: String): Boolean {
-        val before = selected.toMap()
+        val before = fingerprint()
         candidates.values.forEach { byHop ->
             byHop.entries.removeAll { (_, candidate) ->
                 candidate.nextHop == peerId || candidate.learnedFrom == peerId
@@ -53,14 +53,14 @@ class RouteTable(
         candidates.entries.removeAll { it.value.isEmpty() }
         lastSequenceByPeer.remove(peerId)
         recompute()
-        return before != selected
+        return before != fingerprint()
     }
 
     @Synchronized
     fun applyAdvertisement(fromPeer: String, sequence: Long, routes: List<AdvertisedRoute>): Boolean {
         if (!valid(fromPeer) || sequence < 0) return false
         if (sequence <= (lastSequenceByPeer[fromPeer] ?: -1L)) return false
-        val before = selected.toMap()
+        val before = fingerprint()
         lastSequenceByPeer[fromPeer] = sequence
 
         candidates.values.forEach { byHop ->
@@ -84,7 +84,7 @@ class RouteTable(
             candidates.getOrPut(advertised.destinationId) { HashMap() }[fromPeer] = candidate
         }
         recompute()
-        return before != selected
+        return before != fingerprint()
     }
 
     @Synchronized
@@ -102,7 +102,7 @@ class RouteTable(
 
     @Synchronized
     fun expire(): Boolean {
-        val before = selected.toMap()
+        val before = fingerprint()
         val now = clock()
         candidates.values.forEach { byHop ->
             byHop.entries.removeAll { (_, candidate) ->
@@ -111,7 +111,7 @@ class RouteTable(
         }
         candidates.entries.removeAll { it.value.isEmpty() }
         recompute()
-        return before != selected
+        return before != fingerprint()
     }
 
     @Synchronized
