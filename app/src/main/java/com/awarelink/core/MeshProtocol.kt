@@ -32,7 +32,7 @@ object MeshCodec {
     const val MAX_FRAME_BYTES = 60 * 1024
     const val MAX_PAYLOAD_BYTES = 48 * 1024
     const val MAX_PATH_NODES = 16
-    const val MAX_ROUTES = 256
+    const val MAX_ROUTES = 128
     private const val MAGIC = 0x41574D31 // AWM1
 
     fun encode(envelope: MeshEnvelope): ByteArray {
