@@ -66,7 +66,7 @@ class MainActivity : Activity() {
         secret = EditText(this).apply {
             hint = "Pairing secret"
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-            singleLine = true
+            setSingleLine(true)
         }
         val start = Button(this).apply {
             text = "START DISCOVERY + MESH"
