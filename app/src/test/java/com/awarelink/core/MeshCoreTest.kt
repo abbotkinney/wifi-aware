@@ -62,6 +62,16 @@ class MeshCoreTest {
         assertEquals(2, table.snapshot().first { it.destinationId == peerC }.hops)
     }
 
+    @Test fun identicalNewerRouteAdvertisementDoesNotTriggerAnotherAdvertisement() {
+        var now = 100L
+        val table = RouteTable(local, clock = { now })
+        table.directUp(peerA)
+        val route = listOf(AdvertisedRoute(peerC, listOf(peerA, peerC)))
+        assertTrue(table.applyAdvertisement(peerA, 1, route))
+        now = 200L
+        assertFalse(table.applyAdvertisement(peerA, 2, route))
+    }
+
     @Test fun routeTableRejectsPathsContainingLocalNode() {
         val table = RouteTable(local)
         table.directUp(peerA)
