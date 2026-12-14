@@ -26,6 +26,8 @@ class MeshRouter(
     private val seenLifetimeMs = 180_000L
     private val defaultTtl = 8
     private val heartbeatTimeoutMs = 40_000L
+    private val routeRefreshMs = 30_000L
+    @Volatile private var lastRouteAdvertisementAt = 0L
 
     @Synchronized
     fun peerConnected(peerId: String) {
@@ -111,7 +113,7 @@ class MeshRouter(
             )
             transport(peer, MeshCodec.encode(envelope))
         }
-        if (routes.expire()) advertiseRoutes()
+        if (routes.expire() || now - lastRouteAdvertisementAt >= routeRefreshMs) advertiseRoutes()
         registry.expire()
         pruneSeen()
     }
@@ -126,6 +128,7 @@ class MeshRouter(
 
     @Synchronized
     private fun advertiseRoutes() {
+        lastRouteAdvertisementAt = clock()
         val next = sequence.incrementAndGet()
         registry.directPeerIds().forEach { peer ->
             val payload = MeshCodec.encodeRoutes(RouteAdvertisement(next, routes.exportFor(peer)))
@@ -170,6 +173,7 @@ class MeshRouter(
         seen.clear()
         lastHeartbeatAck.clear()
         sequence.set(0)
+        lastRouteAdvertisementAt = 0L
     }
 
     @Synchronized
