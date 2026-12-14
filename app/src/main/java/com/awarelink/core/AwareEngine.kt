@@ -148,8 +148,8 @@ class AwareEngine(private val context: Context, private val emit: (String) -> Un
             ) {
                 val remoteId = serviceSpecificInfo.toString(Charsets.US_ASCII)
                 if (!validPeerId(remoteId) || remoteId == localId) return
+                if (!registry.discovered(remoteId, setOf("aware-v1"))) return
                 discovered[remoteId] = PeerRecord(remoteId, peerHandle, session)
-                registry.discovered(remoteId, setOf("aware-v1"))
                 log("Discovered peer " + remoteId.take(8))
                 if (localId < remoteId) {
                     session.sendMessage(peerHandle, 1, Protocol.frame(Protocol.HELLO, localId.toByteArray()))
@@ -178,8 +178,8 @@ class AwareEngine(private val context: Context, private val emit: (String) -> Un
                 val remoteId = frame.payload.toString(Charsets.US_ASCII)
                 if (!validPeerId(remoteId) || remoteId >= localId) return
                 val peer = PeerRecord(remoteId, handle, session)
+                if (!registry.discovered(remoteId, setOf("aware-v1"))) return
                 discovered[remoteId] = peer
-                registry.discovered(remoteId, setOf("aware-v1"))
                 if (listenersStarted.add(remoteId)) {
                     log("Listener role selected for " + remoteId.take(8))
                     startListener(peer)
