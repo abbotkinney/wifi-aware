@@ -76,7 +76,8 @@ class AwareEngine(private val context: Context, private val emit: (String) -> Un
             routeTable,
             ::sendToPeer,
             { origin, text -> log("MESSAGE from " + origin.take(8) + ": " + text) },
-            ::log
+            ::log,
+            ::closePeer
         )
     }
 
