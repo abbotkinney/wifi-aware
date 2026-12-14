@@ -74,7 +74,7 @@ class RouteTable(
                 path.firstOrNull() != fromPeer ||
                 path.lastOrNull() != advertised.destinationId ||
                 localId in path ||
-                path.size > maxHops ||
+                path.size > maxHops + 1 ||
                 path.distinct().size != path.size
             ) return@forEach
 
