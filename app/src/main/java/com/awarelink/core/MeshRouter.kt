@@ -163,6 +163,13 @@ class MeshRouter(
     }
 
     @Synchronized
+    fun reset() {
+        seen.clear()
+        lastHeartbeatAck.clear()
+        sequence.set(0)
+    }
+
+    @Synchronized
     private fun remember(messageId: String): Boolean {
         pruneSeen()
         if (seen.containsKey(messageId)) return false
