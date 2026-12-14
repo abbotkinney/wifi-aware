@@ -126,7 +126,8 @@ class AwareEngine(private val context: Context, private val emit: (String) -> Un
                 updateRunningStatus()
             }
             override fun onMessageReceived(peerHandle: PeerHandle, message: ByteArray) {
-                handleControl(peerHandle, session, message)
+                val activeSession = pubSession ?: return
+                handleControl(peerHandle, activeSession, message)
             }
             override fun onSessionConfigFailed() { log("Publish configuration failed") }
             override fun onSessionTerminated() {
@@ -148,15 +149,17 @@ class AwareEngine(private val context: Context, private val emit: (String) -> Un
             ) {
                 val remoteId = serviceSpecificInfo.toString(Charsets.US_ASCII)
                 if (!validPeerId(remoteId) || remoteId == localId) return
-                if (!rememberDiscovered(PeerRecord(remoteId, peerHandle, session))) return
+                val activeSession = subSession ?: return
+                if (!rememberDiscovered(PeerRecord(remoteId, peerHandle, activeSession))) return
                 log("Discovered peer " + remoteId.take(8))
                 if (localId < remoteId) {
-                    session.sendMessage(peerHandle, 1, Protocol.frame(Protocol.HELLO, localId.toByteArray()))
+                    activeSession.sendMessage(peerHandle, 1, Protocol.frame(Protocol.HELLO, localId.toByteArray()))
                     log("Dialer role selected for " + remoteId.take(8) + "; HELLO sent")
                 }
             }
             override fun onMessageReceived(peerHandle: PeerHandle, message: ByteArray) {
-                handleControl(peerHandle, session, message)
+                val activeSession = subSession ?: return
+                handleControl(peerHandle, activeSession, message)
             }
             override fun onServiceLost(peerHandle: PeerHandle, reason: Int) {
                 discovered.entries.removeIf { it.value.handle == peerHandle }
