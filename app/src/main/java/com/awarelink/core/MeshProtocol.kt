@@ -42,6 +42,7 @@ object MeshCodec {
         require(envelope.ttl in 0..MAX_PATH_NODES)
         require(envelope.path.size in 1..MAX_PATH_NODES)
         require(envelope.path.all(::validId))
+        require(envelope.path.first() == envelope.originId)
         require(envelope.path.distinct().size == envelope.path.size)
         require(envelope.payload.size <= MAX_PAYLOAD_BYTES)
         val bytes = ByteArrayOutputStream()
@@ -77,7 +78,7 @@ object MeshCodec {
                 val pathCount = input.readUnsignedByte()
                 if (ttl > MAX_PATH_NODES || pathCount !in 1..MAX_PATH_NODES) return null
                 val path = List(pathCount) { input.readUTF() }
-                if (path.any { !validId(it) } || path.distinct().size != path.size) return null
+                if (path.any { !validId(it) } || path.first() != origin || path.distinct().size != path.size) return null
                 val length = input.readInt()
                 if (length !in 0..MAX_PAYLOAD_BYTES || length > input.available()) return null
                 val payload = ByteArray(length)
