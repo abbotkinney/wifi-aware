@@ -78,6 +78,11 @@ class PeerRegistry(
         .filter { it.authenticated }
         .mapTo(sortedSetOf()) { it.id }
 
+    @Synchronized
+    fun clear() {
+        peers.clear()
+    }
+
     private fun trim() {
         while (peers.size > capacity) {
             val victim = peers.values
