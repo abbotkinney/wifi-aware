@@ -113,6 +113,13 @@ class RouteTable(
         return before != selected
     }
 
+    @Synchronized
+    fun clear() {
+        candidates.clear()
+        lastSequenceByPeer.clear()
+        selected.clear()
+    }
+
     private fun recompute() {
         selected.clear()
         candidates.forEach { (destination, byHop) ->
