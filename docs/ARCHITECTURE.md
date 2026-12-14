@@ -11,10 +11,10 @@ The term *stateless* applies only to individual wire envelopes: each message car
 1. **Wi-Fi Aware discovery:** each node publishes and subscribes to the same service name and advertises its stable 128-bit node ID.
 2. **Deterministic link negotiation:** the lexicographically lower node ID initiates; the higher ID listens. The pairwise Wi-Fi Aware PSK is derived from the shared pairing secret and sorted peer IDs.
 3. **Direct-link authentication:** a fresh 256-bit nonce and HMAC-SHA256 challenge/response authenticate the TCP link.
-4. **Peer registry:** bounded in-memory records distinguish discovered peers from authenticated direct neighbors. Stale unauthenticated records expire.
+4. **Peer registry:** bounded in-memory records distinguish discovered peers from authenticated direct neighbors. Capacity is 256; authenticated direct peers are never silently evicted to admit another peer. Stale unauthenticated records expire.
 5. **Route table:** path-vector advertisements contain a monotonically increasing per-node sequence and complete bounded paths. Loops containing the receiving node are rejected. Shortest paths win; ties use lexicographically smallest next-hop ID. Route candidates age out.
 6. **Mesh forwarding:** unicast uses the selected next hop. Unknown destinations and broadcasts use bounded flooding, with TTL, path exclusion and a 4,096-entry / 3-minute duplicate cache.
-7. **Link maintenance:** periodic heartbeat frames refresh direct-peer liveness; route and peer expiry run on the heartbeat tick.
+7. **Link maintenance:** 10-second heartbeat frames require acknowledgements; a direct link is closed after 40 seconds without an acknowledgement. Route advertisements refresh every 30 seconds, learned routes age out after 75 seconds, and stale peer expiry runs on the heartbeat tick.
 
 ## Wire bounds
 
