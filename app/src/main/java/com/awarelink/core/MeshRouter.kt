@@ -148,16 +148,18 @@ class MeshRouter(
         val nextEnvelope = envelope.copy(ttl = envelope.ttl - 1, path = nextPath)
         val encoded = MeshCodec.encode(nextEnvelope)
         val destination = envelope.destinationId
+        var attemptedNextHop: String? = null
         if (destination != null) {
             val nextHop = routes.nextHop(destination)
             if (nextHop != null && nextHop != incomingPeer && nextHop !in nextPath) {
+                attemptedNextHop = nextHop
                 if (transport(nextHop, encoded)) return true
             }
             // Unknown or temporarily unusable route: bounded flooding fallback.
         }
         var sent = false
         registry.directPeerIds().asSequence()
-            .filter { it != incomingPeer && it !in nextPath }
+            .filter { it != incomingPeer && it != attemptedNextHop && it !in nextPath }
             .forEach { peer -> if (transport(peer, encoded)) sent = true }
         return sent
     }
