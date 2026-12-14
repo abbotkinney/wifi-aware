@@ -59,7 +59,7 @@ class MeshRouterTest {
 
         assertEquals(b, routesA.nextHop(c))
         assertTrue(routerA.sendText(c, "hello over the mesh"))
-        assertTrue(delivered.contains(a to "hello over the mesh"))
-        assertTrue(delivered.contains(a to "hello over the mesh"))
+        assertEquals(2, delivered.size)
+        assertTrue(delivered.all { it == (a to "hello over the mesh") })
     }
 }
