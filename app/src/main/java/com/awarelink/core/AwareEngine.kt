@@ -397,8 +397,19 @@ class AwareEngine(private val context: Context, private val emit: (String) -> Un
     fun peerSummary(): String {
         val peers = registry.snapshot()
         val routes = routeTable.snapshot()
-        return "Peers: " + peers.count { it.authenticated } + " direct / " + peers.size +
-            " known · Routes: " + routes.size
+        val peerLines = peers.joinToString("\\n") {
+            it.id + if (it.authenticated) " · DIRECT / AUTHENTICATED" else " · DISCOVERED"
+        }
+        val routeLines = routes.joinToString("\\n") {
+            it.destinationId + " via " + it.nextHopId + " (" + it.hops + " hops)"
+        }
+        return buildString {
+            append("Peers: ").append(peers.count { it.authenticated })
+                .append(" direct / ").append(peers.size).append(" known · Routes: ")
+                .append(routes.size)
+            if (peerLines.isNotEmpty()) append("\\n").append(peerLines)
+            if (routeLines.isNotEmpty()) append("\\nROUTES\\n").append(routeLines)
+        }
     }
 
     private fun closePeer(peerId: String) {
