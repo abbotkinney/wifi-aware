@@ -9,6 +9,13 @@ class MeshCoreTest {
     private val peerB = "22222222222222222222222222222222"
     private val peerC = "33333333333333333333333333333333"
 
+    @Test fun stableIdentityAndPairwisePassphraseHaveFixedHexWidths() {
+        assertEquals(32, Protocol.peerId("test-seed").length)
+        assertEquals(32, Protocol.deriveAwarePassphrase("long-shared-secret", peerA, peerB).length)
+        assertEquals(Protocol.deriveAwarePassphrase("long-shared-secret", peerA, peerB),
+            Protocol.deriveAwarePassphrase("long-shared-secret", peerB, peerA))
+    }
+
     @Test fun discoveryControlFrameRoundTripsAndRejectsBadMagic() {
         val encoded = Protocol.frame(Protocol.HELLO, peerA.toByteArray())
         assertEquals(peerA, Protocol.parse(encoded)?.payload?.toString(Charsets.UTF_8))
